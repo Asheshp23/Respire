@@ -4,8 +4,9 @@
 //
 //  Small, reusable pieces of the visual system (from Mindful Prism). When to use each:
 //
-//  - `paperBackground()`  every full screen and sheet: a still, dim version of the
-//                         chosen breath world, with a faint spectral light leak.
+//  - `paperBackground()`  every full screen and sheet: a dim, slowly drifting field of
+//                         spectrum colour, with a faint light leak. The breath worlds
+//                         are kept for sessions, so they feel new when one begins.
 //  - `spectralEdge()`     a thin rainbow rim: marks the one action that refracts
 //                         (beginning a session).
 //  - `card()`             one pane of icy glass for content that belongs together.
@@ -20,21 +21,14 @@ import SwiftUI
 // MARK: - Background
 
 extension View {
-    /// The room: a still, dim version of the chosen breath world (by default a
-    /// Canadian fall night: northern lights over the Rockies), soft pools
-    /// of spectrum light, and light refracting in from the top corner. Everything
-    /// here is still, so it costs nothing to keep on screen.
-    /// `softened` blurs the scene to a wash of its colors, for screens whose own card
-    /// already shows it (the home), so it isn't seen twice.
-    func paperBackground(softened: Bool = false) -> some View {
+    /// The room: deep paper with dim pools of the spectrum drifting slowly through it,
+    /// and light refracting in from the top corner. Nothing in it competes with the
+    /// cards, so their words read the same on every screen.
+    func paperBackground() -> some View {
         background {
             ZStack(alignment: .topTrailing) {
                 Theme.Palette.paper
-                NightScene()
-                    .blur(radius: softened ? 40 : 0)
-                // A soft shade at the top, where titles sit over the scene's art.
-                LinearGradient(colors: [.black.opacity(0.4), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.35))
-                AmbientLight()
+                AmbientField()
                 LightLeak()
             }
             .ignoresSafeArea()
@@ -47,43 +41,36 @@ extension View {
     }
 }
 
-/// The still landscape behind every screen, following the breath theme the person
-/// chose. Dim enough that the glass above it reads first.
-private struct NightScene: View {
-    @AppStorage(BreathTheme.storageKey) private var theme: BreathTheme = .aurora
-    @AppStorage(BreathTheme.automaticKey) private var isAutomatic = true
-    @AppStorage(Persona.storageKey) private var persona: Persona = .adults
+/// Dim pools of the spectrum that drift so slowly they're felt more than seen: each
+/// takes a minute or two to wander and come back. Still with Reduce Motion.
+private struct AmbientField: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let colors: [Color] = [
+        Theme.prism[5].opacity(0.20), .clear, Theme.prism[3].opacity(0.15),
+        .clear, Theme.prism[4].opacity(0.12), .clear,
+        Theme.prism[1].opacity(0.10), .clear, Theme.prism[6].opacity(0.18),
+    ]
 
     var body: some View {
-        // Automatic: the scene follows the hour, and changes from day to day.
-        TimelineView(.everyMinute) { timeline in
-            let scene = isAutomatic ? BreathTheme.ofTheMoment(at: timeline.date, persona: persona) : theme
-            ThemeBackdrop(theme: scene)
-                .id(scene)
-                .transition(.opacity)
-                .animation(.easeInOut(duration: 1.2), value: scene)
-        }
-    }
-}
-
-/// Soft pools of spectrum light far behind everything, so the glass panes have
-/// something to refract. Static (no motion cost), and dim enough that text on
-/// the glass keeps its contrast.
-private struct AmbientLight: View {
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            ZStack {
-                Circle().fill(Theme.prism[6]).frame(width: w * 0.9).position(x: w * 0.05, y: h * 0.28)
-                Circle().fill(Theme.prism[4]).frame(width: w * 0.8).position(x: w * 0.95, y: h * 0.55)
-                Circle().fill(Theme.prism[3]).frame(width: w * 0.6).position(x: w * 0.2, y: h * 0.82)
-                Circle().fill(Theme.prism[1]).frame(width: w * 0.55).position(x: w * 0.85, y: h * 0.98)
-            }
-            .blur(radius: 90)
-            .opacity(0.1)
+        // Six frames a second is plenty for motion this slow (a few points a second), and
+        // every glass pane above re-blurs on each frame, so fewer frames matter.
+        TimelineView(.animation(minimumInterval: 1.0 / 6, paused: reduceMotion)) { timeline in
+            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+            MeshGradient(width: 3, height: 3, points: Self.points(at: t), colors: Self.colors)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// Corners stay put; the middle of each edge slides along it and the centre wanders.
+    private static func points(at t: TimeInterval) -> [SIMD2<Float>] {
+        func wave(_ period: Double, _ amount: Double) -> Float { Float(amount * sin(t * 2 * .pi / period)) }
+        return [
+            [0, 0], [0.5 + wave(97, 0.18), 0], [1, 0],
+            [0, 0.5 + wave(113, 0.16)], [0.5 + wave(71, 0.14), 0.5 + wave(89, 0.12)], [1, 0.5 + wave(127, 0.16)],
+            [0, 1], [0.5 + wave(103, 0.18), 1], [1, 1],
+        ]
     }
 }
 

@@ -67,7 +67,7 @@ struct PlaceSessionView: View {
     var body: some View {
         ZStack {
             // The drawing, lit by the scene's own light: bloom, shafts, vignette, grain.
-            TimelineView(.animation(paused: reduceMotion)) { timeline in
+            TimelineView(.animation(minimumInterval: Theme.sceneFrameInterval, paused: reduceMotion)) { timeline in
                 let current = frame(at: timeline.date)
                 PlaceCanvas(place: place, frame: current, isLive: !reduceMotion)
                     .placeLighting(environment.light, breath: current.openness, time: current.time)

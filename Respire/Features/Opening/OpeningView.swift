@@ -115,7 +115,7 @@ private struct TypewriterLine: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: Theme.sceneFrameInterval, paused: reduceMotion)) { timeline in
             let elapsed = timeline.date.timeIntervalSince(startedAt)
             let fadeOut = min(max((duration - elapsed) / OpeningPlayer.fadeOutDuration, 0), 1)
 

@@ -85,6 +85,9 @@ enum PrescriptionGenerator {
         - Only mention holding the breath if a hold timing is above zero.
         - Don't give health advice or promise results.
         - Write for \(audience(for: persona)). Plain, warm words. No emoji.
+        - The welcome is spoken aloud by a calm voice. Keep its sentences short. Invite rather \
+        than instruct: "let the breath soften", "allow your shoulders to settle", not "breathe now" \
+        or "sit up". Favor soft, slow words, like soften, settle, release, ease, still.
         """
     }
 

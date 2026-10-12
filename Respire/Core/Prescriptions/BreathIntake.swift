@@ -184,19 +184,41 @@ struct BreathIntake: Hashable {
     var mayHold: Bool { !conditions.contains { $0.rulesOutHolds } }
     var isPanicking: Bool { feeling == .panicky || (feeling.needsLongExhale && intensity >= 8) }
 
-    // MARK: Remembering health answers
+    // MARK: About you, asked once
+
+    // Health and experience rarely change, so they're answered once (in onboarding or
+    // Settings) and only the moment's questions are asked each time.
 
     private static let conditionsKey = "prescribe.conditions"
+    private static let experienceKey = "prescribe.experience"
+    /// Set once health and experience have been answered and saved.
+    static let profileDoneKey = "prescribe.profileDone"
+    /// Whether health answers are kept between sessions at all.
+    static let remembersKey = "prescribe.remembersHealth"
 
     static func rememberedConditions(in defaults: UserDefaults = .standard) -> Set<Condition> {
         Set((defaults.stringArray(forKey: conditionsKey) ?? []).compactMap(Condition.init(rawValue:)))
+    }
+
+    static func rememberedExperience(in defaults: UserDefaults = .standard) -> Experience? {
+        defaults.string(forKey: experienceKey).flatMap(Experience.init(rawValue:))
     }
 
     static func remember(_ conditions: Set<Condition>, in defaults: UserDefaults = .standard) {
         defaults.set(conditions.map(\.rawValue).sorted(), forKey: conditionsKey)
     }
 
+    /// Saves the answers asked once, so a made session skips them.
+    static func rememberProfile(_ conditions: Set<Condition>, experience: Experience, in defaults: UserDefaults = .standard) {
+        remember(conditions, in: defaults)
+        defaults.set(experience.rawValue, forKey: experienceKey)
+        defaults.set(true, forKey: profileDoneKey)
+        defaults.set(true, forKey: remembersKey)
+    }
+
     static func forget(in defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: conditionsKey)
+        defaults.removeObject(forKey: experienceKey)
+        defaults.set(false, forKey: profileDoneKey)
     }
 }

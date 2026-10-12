@@ -183,9 +183,10 @@ struct SessionView: View {
                         FreeSessionCompletion(minutes: length, onAgain: { begin() }, onDone: end)
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                     } else {
-                        // Resting controls stay faintly visible and still work on the first tap.
+                        // Resting controls stay clearly visible, since Breathe easy and End
+                        // must always be easy to find, and still work on the first tap.
                         TransportControls(onBegin: { begin() }, onEnd: end)
-                            .opacity(controlsResting ? 0.35 : 1)
+                            .opacity(controlsResting ? 0.7 : 1)
                     }
                     // Journeys and gates set their own focus and length, so there's nothing to choose.
                     if showsDetails, isFree, lengthOverride == nil {
@@ -256,6 +257,7 @@ struct SessionView: View {
         .onChange(of: tone) { _, _ in syncSound() }
         .onChange(of: phaseCues) { _, _ in syncSound() }
         .onChange(of: breathTone) { _, _ in syncSound() }
+        .onChange(of: session.isEasing) { _, _ in syncSound() }
         .onChange(of: isChoosingSound) { _, _ in syncSound() }
         .navigationTitle(titleOverride ?? session.engine.pattern.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -353,7 +355,8 @@ extension SessionView {
             cues: phaseCues,
             guide: breathTone,
             voice: spokenGuidance,
-            hum: practice?.hums ?? false,
+            // Easing off drops a practice's hum along with its script.
+            hum: (practice?.hums ?? false) && !session.isEasing,
             following: session.engine
         )
     }
@@ -502,7 +505,7 @@ private struct PhaseGuide: View {
 
     private var howTo: String {
         listens
-            ? "Breathe in as the sound rises, and out as it fades."
+            ? "Let the breath rise with the sound, and soften as it fades."
             : theme.detail(for: nil)
     }
 
@@ -621,7 +624,8 @@ private struct QuickSettings: View {
 // MARK: - Controls
 
 /// Begin is the one action that refracts: a solid ink pill with the spectral edge.
-/// While breathing, quiet glass tools pause and stop.
+/// While breathing, quiet glass tools pause, ease off, and stop. Breathe easy is the
+/// gentle way out: it slows to calm, hold-free breathing rather than stopping cold.
 private struct TransportControls: View {
     @Environment(SessionViewModel.self) private var session
     var onBegin: () -> Void
@@ -646,6 +650,12 @@ private struct TransportControls: View {
 
             case .running:
                 SessionControl(title: "Pause", systemImage: "pause.fill") { session.togglePlayback() }
+                    .transition(.opacity)
+            }
+
+            if state == .running || state == .paused, !session.isEasing {
+                SessionControl(title: "Breathe easy", systemImage: "leaf") { session.easeOff() }
+                    .accessibilityHint("Drops any holds and slows to gentle breathing for about a minute, then ends")
                     .transition(.opacity)
             }
 

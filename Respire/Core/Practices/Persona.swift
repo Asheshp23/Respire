@@ -43,23 +43,23 @@ nonisolated enum Persona: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// How fast the voice speaks, as a share of the default speech rate.
+    /// How fast the voice speaks, as a share of the default speech rate. Kept close to
+    /// natural: below about 0.85 the system voices stretch their vowels and sound drawn
+    /// out, so calm comes from the pauses between phrases, not from slowing the words.
     var voiceRate: Float {
         switch self {
-        case .kids: 0.84
-        case .teens: 0.86
-        case .adults: 0.8
-        case .wise: 0.72
+        case .kids: 0.95
+        case .teens: 0.95
+        case .adults: 0.92
+        case .wise: 0.88
         }
     }
 
-    /// A little brighter for children, a little lower for adults and the Wise.
+    /// Barely changed from the voice's own: shifting pitch makes it sound processed.
     var voicePitch: Float {
         switch self {
-        case .kids: 1.06
-        case .teens: 1.0
-        case .adults: 0.92
-        case .wise: 0.9
+        case .kids: 1.03
+        case .teens, .adults, .wise: 1.0
         }
     }
 

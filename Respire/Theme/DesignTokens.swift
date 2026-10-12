@@ -118,6 +118,17 @@ enum Theme {
     /// Apple's minimum tap target.
     static let minTapTarget: CGFloat = 44
 
+    // MARK: Frame rates
+
+    /// Breathing moves slowly, so nothing needs a ProMotion screen's full 120 Hz.
+    /// Full-screen live scenes run at 60, or 30 in Low Power Mode.
+    static var sceneFrameInterval: TimeInterval {
+        ProcessInfo.processInfo.isLowPowerModeEnabled ? 1.0 / 30 : 1.0 / 60
+    }
+
+    /// Small decorative motion: a dot on a line, a pulse beside a label.
+    static let detailFrameInterval: TimeInterval = 1.0 / 30
+
     // MARK: - Helpers
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {

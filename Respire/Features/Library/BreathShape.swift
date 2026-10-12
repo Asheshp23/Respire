@@ -44,42 +44,55 @@ struct BreathShape: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: !isLive || reduceMotion)) { timeline in
-            Canvas { context, size in
-                let inset = 6.0
-                let width = size.width - inset * 2
-                let top = inset, bottom = size.height - inset
-                let cycle = max(pattern.cycleDuration, 0.1)
-                let hue = pattern.hue
-
-                func point(at t: Double) -> CGPoint {
-                    CGPoint(x: inset + width * t / cycle, y: bottom - (bottom - top) * pattern.openness(at: t))
-                }
-
-                var line = Path()
-                line.move(to: point(at: 0))
-                for step in 1...80 {
-                    line.addLine(to: point(at: cycle * Double(step) / 80))
-                }
-                // A soft glow under the line, then the line itself.
-                var fill = line
-                fill.addLine(to: CGPoint(x: inset + width, y: bottom))
-                fill.addLine(to: CGPoint(x: inset, y: bottom))
-                fill.closeSubpath()
-                context.fill(fill, with: .linearGradient(Gradient(colors: [hue.opacity(0.25), .clear]),
-                                                         startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: bottom)))
-                context.stroke(line, with: .color(hue.opacity(0.9)), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-
-                if isLive {
-                    let t = reduceMotion ? pattern.inhale : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
-                    let dot = point(at: t)
-                    context.fill(Path(ellipseIn: CGRect(x: dot.x - 9, y: dot.y - 9, width: 18, height: 18)),
-                                 with: .radialGradient(Gradient(colors: [hue.opacity(0.7), .clear]), center: dot, startRadius: 0, endRadius: 9))
-                    context.fill(Path(ellipseIn: CGRect(x: dot.x - 3.5, y: dot.y - 3.5, width: 7, height: 7)), with: .color(.white))
+        // The line is drawn once; only the travelling point redraws each frame.
+        Canvas { context, size in
+            let hue = pattern.hue
+            let line = linePath(in: size)
+            let inset = Self.inset
+            // A soft glow under the line, then the line itself.
+            var fill = line
+            fill.addLine(to: CGPoint(x: size.width - inset, y: size.height - inset))
+            fill.addLine(to: CGPoint(x: inset, y: size.height - inset))
+            fill.closeSubpath()
+            context.fill(fill, with: .linearGradient(Gradient(colors: [hue.opacity(0.25), .clear]),
+                                                     startPoint: CGPoint(x: 0, y: inset), endPoint: CGPoint(x: 0, y: size.height - inset)))
+            context.stroke(line, with: .color(hue.opacity(0.9)), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
+        .overlay {
+            if isLive {
+                TimelineView(.animation(minimumInterval: Theme.detailFrameInterval, paused: reduceMotion)) { timeline in
+                    Canvas { context, size in
+                        let cycle = max(pattern.cycleDuration, 0.1)
+                        let hue = pattern.hue
+                        let t = reduceMotion ? pattern.inhale : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
+                        let dot = point(at: t, in: size)
+                        context.fill(Path(ellipseIn: CGRect(x: dot.x - 9, y: dot.y - 9, width: 18, height: 18)),
+                                     with: .radialGradient(Gradient(colors: [hue.opacity(0.7), .clear]), center: dot, startRadius: 0, endRadius: 9))
+                        context.fill(Path(ellipseIn: CGRect(x: dot.x - 3.5, y: dot.y - 3.5, width: 7, height: 7)), with: .color(.white))
+                    }
                 }
             }
         }
         .accessibilityHidden(true)
+    }
+
+    private static let inset = 6.0
+
+    private func point(at t: Double, in size: CGSize) -> CGPoint {
+        let inset = Self.inset
+        let cycle = max(pattern.cycleDuration, 0.1)
+        let top = inset, bottom = size.height - inset
+        return CGPoint(x: inset + (size.width - inset * 2) * t / cycle, y: bottom - (bottom - top) * pattern.openness(at: t))
+    }
+
+    private func linePath(in size: CGSize) -> Path {
+        let cycle = max(pattern.cycleDuration, 0.1)
+        var line = Path()
+        line.move(to: point(at: 0, in: size))
+        for step in 1...80 {
+            line.addLine(to: point(at: cycle * Double(step) / 80, in: size))
+        }
+        return line
     }
 }
 
@@ -93,7 +106,7 @@ struct BreathPulse: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: Theme.detailFrameInterval, paused: reduceMotion)) { timeline in
             let cycle = max(pattern.cycleDuration, 0.1)
             let t = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
             let openness = reduceMotion ? 0.6 : pattern.openness(at: t)

@@ -32,6 +32,11 @@ final class SessionViewModel {
 
     var hapticsSupported: Bool { haptics.isSupported }
 
+    /// True once someone has asked to come back to easy breathing mid-session.
+    private(set) var isEasing = false
+    /// About a minute of in 4, out 6 before the session closes as usual.
+    private static let easingBreaths = 6
+
     @ObservationIgnored private let haptics = HapticConductor()
     /// The closing words and the fade after a session finishes.
     @ObservationIgnored private var closingTask: Task<Void, Never>?
@@ -67,14 +72,34 @@ final class SessionViewModel {
             haptics.prepare()
             voice.reset()
             afterReading = nil
+            isEasing = false
         }
         engine.togglePlayback()
     }
 
     func stop() {
         closingTask?.cancel()
+        isEasing = false
         engine.stop()
         voice.stop()
+    }
+
+    /// The way out when breathing feels like too much: any holds drop away and the pace
+    /// slows to an easy in 4, out 6 for about a minute, with a few calm words, then the
+    /// session closes with its usual bell and words, rather than stopping abruptly.
+    func easeOff() {
+        guard engine.state == .running || engine.state == .paused, !isEasing else { return }
+        isEasing = true
+        voice.easeOff()
+        if engine.pattern == .calm {
+            // Already easy: just bring the end closer, and carry on if paused.
+            engine.targetCycles = engine.completedCycles + Self.easingBreaths
+            if engine.state == .paused { engine.resume() }
+        } else {
+            // Restarts on the calm rhythm, from a fresh in-breath.
+            engine.setPattern(.calm)
+            engine.targetCycles = Self.easingBreaths
+        }
     }
 
     /// Haptic engines are torn down by the system in the background; pause so the

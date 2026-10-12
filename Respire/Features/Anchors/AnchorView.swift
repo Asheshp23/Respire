@@ -121,7 +121,7 @@ struct AnchorView: View {
         VStack(spacing: Theme.Space.l) {
             Spacer()
             // A slow glow that fills on the in-breath and fades on the out-breath.
-            TimelineView(.animation(paused: reduceMotion)) { timeline in
+            TimelineView(.animation(minimumInterval: Theme.sceneFrameInterval, paused: reduceMotion)) { timeline in
                 let t = timeline.date.timeIntervalSince(startedAway).truncatingRemainder(dividingBy: Self.breathLength)
                 let fill = t < 4 ? sin(t / 4 * .pi / 2) : cos((t - 4) / 6 * .pi / 2)
                 Circle()
@@ -205,7 +205,7 @@ struct AnchorView: View {
             guard !Task.isCancelled else { return }
             breath += 1
         }
-        await say("And gently, come back.")
+        await say("And gently... come back...")
         guard !Task.isCancelled else { return }
         stage = .wonder
         await say(anchor.wonder)
@@ -229,7 +229,7 @@ struct AnchorView: View {
     /// Spoken in the persona's voice, when the voice is on.
     private func say(_ text: String) async {
         guard spokenGuidance else { return }
-        let utterance = AVSpeechUtterance(string: text)
+        let utterance = AVSpeechUtterance(string: VoiceScript.paced(text))
         utterance.voice = VoiceGuide.bestVoice()
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * persona.voiceRate
         utterance.pitchMultiplier = persona.voicePitch

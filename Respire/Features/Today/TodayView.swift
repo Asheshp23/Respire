@@ -57,7 +57,7 @@ struct TodayView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         // The card shows the scene; behind it, only its colors.
-        .paperBackground(softened: true)
+        .paperBackground()
         .toolbar(.hidden, for: .navigationBar)
         .respireDestinations()
     }

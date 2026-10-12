@@ -86,6 +86,11 @@ struct CompletionCard<Content: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
             }
+            // After any session, so nobody stands up dizzy.
+            Label("Take your time getting up, and have a sip of water.", systemImage: "drop")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
             content
         }
         .card(padding: Theme.Space.l)

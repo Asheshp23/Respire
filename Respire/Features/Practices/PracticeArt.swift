@@ -752,7 +752,7 @@ struct PracticeScene: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: Theme.sceneFrameInterval, paused: reduceMotion)) { timeline in
             let current = frame(at: timeline.date)
             PracticeCanvas(practice: practice, frame: current)
                 .placeLighting(PracticeArt.light(for: practice.id), breath: current.openness, time: current.time)

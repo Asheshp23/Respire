@@ -25,7 +25,7 @@ struct BreathWorldView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: Theme.sceneFrameInterval, paused: reduceMotion)) { timeline in
             let elapsed = timeline.date.timeIntervalSince(start)
             let openness = openness(at: timeline.date, elapsed: elapsed)
             let time = reduceMotion ? 0 : elapsed

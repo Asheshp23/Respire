@@ -2,9 +2,10 @@
 //  OnboardingView.swift
 //  Respire
 //
-//  Three short screens on first launch: what you'd like help with, how sessions
-//  work with your eyes closed, and one optional daily reminder. Every choice can be
-//  changed later in Settings.
+//  A few short screens on first launch: who's breathing, what you'd like help with, how
+//  sessions work with your eyes closed, a few questions asked once so a made session
+//  is safe for you, and one optional daily reminder. Every choice can be changed later
+//  in Settings.
 //
 
 import SwiftUI
@@ -23,13 +24,20 @@ struct OnboardingView: View {
     @State private var page = 0
     @State private var moment: Moment?
     @State private var start = Date.now
+    @State private var conditions: Set<BreathIntake.Condition> = []
+    @State private var experience: BreathIntake.Experience = .new
+    @AppStorage(SafetyNotice.acknowledgedKey) private var safetyAcknowledged = false
+    @State private var understood = false
 
-    private static let pageCount = 4
+    private static let pageCount = 6
+    /// Straight after who's breathing, so the notice can speak to a grown-up for a child.
+    private static let safetyPage = 1
+    private static let aboutYouPage = 4
 
     var body: some View {
         ZStack {
             // The aurora, swaying slowly, behind a deep shade so the words read.
-            TimelineView(.animation(paused: reduceMotion)) { timeline in
+            TimelineView(.animation(minimumInterval: Theme.sceneFrameInterval, paused: reduceMotion)) { timeline in
                 let time = reduceMotion ? 0 : timeline.date.timeIntervalSince(start)
                 BreathWorldScene(theme: .aurora, openness: 0.35 + 0.15 * sin(time * 0.4), time: time)
             }
@@ -45,8 +53,10 @@ struct OnboardingView: View {
                 Group {
                     switch page {
                     case 0: personaPage
-                    case 1: focusPage
-                    case 2: eyesClosedPage
+                    case Self.safetyPage: safetyPage
+                    case 2: focusPage
+                    case 3: eyesClosedPage
+                    case Self.aboutYouPage: aboutYouPage
                     default: reminderPage
                     }
                 }
@@ -61,6 +71,11 @@ struct OnboardingView: View {
             .padding(.bottom, Theme.Space.l)
         }
         .animation(.easeInOut(duration: 0.4), value: page)
+        .onAppear {
+            conditions = BreathIntake.rememberedConditions()
+            experience = BreathIntake.rememberedExperience() ?? .new
+            understood = safetyAcknowledged
+        }
     }
 
     // MARK: - Pages
@@ -76,6 +91,14 @@ struct OnboardingView: View {
                 }
             }
         }
+    }
+
+    /// Must be acknowledged before going on: Continue waits for "I understand".
+    private var safetyPage: some View {
+        ScrollView {
+            SafetyNoticeContent(understood: $understood, forGrownUp: persona == .kids)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private var focusPage: some View {
@@ -119,10 +142,38 @@ struct OnboardingView: View {
         }
     }
 
+    /// Asked once here, so "Make my session" only asks about right now. Skippable.
+    private var aboutYouPage: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            heading("Anything we should know?",
+                    "Tick any that apply, so sessions made for you stay safe. Asked once, kept on this iPhone.")
+            ScrollView {
+                VStack(spacing: Theme.Space.xs) {
+                    ForEach(BreathIntake.Condition.allCases) { condition in
+                        choice(condition.title, detail: nil, symbol: "heart.text.square",
+                               isSelected: conditions.contains(condition)) {
+                            conditions.formSymmetricDifference([condition])
+                        }
+                    }
+                    Text("Breathwork so far")
+                        .font(Theme.Typography.label)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, Theme.Space.s)
+                    ForEach(BreathIntake.Experience.allCases) { option in
+                        choice(option.title, detail: nil, symbol: "leaf",
+                               isSelected: option == experience) { experience = option }
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
     private var eyesClosedPage: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             heading("You can close your eyes.",
-                    "A calm voice settles you in, then a soft breath sound guides you: breathe in as it rises, and out as it fades. At the end, a bell and the voice bring you back.")
+                    "A calm voice settles you in, then a soft breath sound guides you: let your breath rise with it, and soften as it fades. At the end, a bell and the voice bring you back.")
             choice("Spoken guidance", detail: "A voice at the start and end, and a few quiet words along the way.",
                    symbol: "person.wave.2", isSelected: spokenGuidance) { spokenGuidance.toggle() }
             choice("Breath sound", detail: "Soft air that follows each breath. No music, no beats.",
@@ -141,6 +192,13 @@ struct OnboardingView: View {
                     .frame(minWidth: Theme.minTapTarget, minHeight: Theme.minTapTarget)
             }
             Spacer()
+            if page == Self.aboutYouPage {
+                // Skipping leaves the questions for the first made session, and Settings.
+                Button("Skip for now") { page += 1 }
+                    .font(Theme.Typography.label)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(minHeight: Theme.minTapTarget)
+            }
             Button {
                 advance()
             } label: {
@@ -148,11 +206,20 @@ struct OnboardingView: View {
             }
             .buttonStyle(.pill)
             .spectralEdge()
+            .disabled(page == Self.safetyPage && !understood)
+            .opacity(page == Self.safetyPage && !understood ? 0.5 : 1)
         }
     }
 
     private func advance() {
-        if page == 3, let moment {
+        if page == Self.safetyPage {
+            guard understood else { return }
+            safetyAcknowledged = true
+        }
+        if page == Self.aboutYouPage {
+            BreathIntake.rememberProfile(conditions, experience: experience)
+        }
+        if page == Self.pageCount - 1, let moment {
             let gate = gates.dharana(number: moment.gate)
             Task { await reminders.setEnabled(true, for: moment, gate: gate) }
         }
@@ -179,7 +246,7 @@ struct OnboardingView: View {
     }
 
     /// A row of glass with an icon, a title, a line of detail, and a check when chosen.
-    private func choice(_ title: String, detail: String, symbol: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func choice(_ title: String, detail: String?, symbol: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
         return Button(action: action) {
             HStack(spacing: Theme.Space.s) {
@@ -191,10 +258,12 @@ struct OnboardingView: View {
                     Text(title)
                         .font(Theme.Typography.label)
                         .foregroundStyle(Theme.Palette.ink)
-                    Text(detail)
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(Theme.Palette.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail {
+                        Text(detail)
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(Theme.Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")

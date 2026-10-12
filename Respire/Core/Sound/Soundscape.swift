@@ -29,6 +29,10 @@ final class Soundscape {
     /// can stop delivering audio for every line after, which left sessions stuck settling in.
     private var speech = AVSpeechSynthesizer()
     private let voicePlayer = AVAudioPlayerNode()
+    /// Takes the bright, close-up edge off synthetic speech and adds a little warmth.
+    private let voiceTone = Soundscape.makeVoiceTone()
+    /// The faintest sense of a quiet room, so the voice sounds present, not piped in.
+    private let voiceRoom = Soundscape.makeVoiceRoom()
     private var voiceFormat: AVAudioFormat?
     private var currentLine: SpokenLine?
 
@@ -193,18 +197,53 @@ final class Soundscape {
     private func connectVoice(format: AVAudioFormat) -> Bool {
         if voicePlayer.engine == nil {
             engine.attach(voicePlayer)
-            voicePlayer.volume = 0.8
+            engine.attach(voiceTone)
+            engine.attach(voiceRoom)
+            // Quieter than before: the voice sits just under the breath sound, close and soft.
+            voicePlayer.volume = 0.68
         }
         guard voiceFormat != format else { return true }
         do {
             engine.disconnectNodeOutput(voicePlayer)
-            try engine.connectNode(voicePlayer, to: engine.mainMixerNode, format: format)
+            engine.disconnectNodeOutput(voiceTone)
+            engine.disconnectNodeOutput(voiceRoom)
+            // Player, then tone, then room, then the mix.
+            try engine.connectNode(voicePlayer, to: voiceTone, format: format)
+            try engine.connectNode(voiceTone, to: voiceRoom, format: format)
+            try engine.connectNode(voiceRoom, to: engine.mainMixerNode, format: format)
             voiceFormat = format
             return true
         } catch {
             Self.logger.info("Voice couldn't connect: \(error.localizedDescription)")
             return false
         }
+    }
+
+    /// Four gentle bands: rumble off, a touch of chest warmth, the assistant-like presence
+    /// peak eased back, and sibilance softened.
+    private static func makeVoiceTone() -> AVAudioUnitEQ {
+        let eq = AVAudioUnitEQ(numberOfBands: 4)
+        let settings: [(AVAudioUnitEQFilterType, Float, Float, Float)] = [
+            (.highPass, 80, 0, 0.7),
+            (.parametric, 220, 1.5, 1.0),
+            (.parametric, 3200, -3, 1.2),
+            (.highShelf, 7000, -5, 0.7),
+        ]
+        for (band, (type, frequency, gain, bandwidth)) in zip(eq.bands, settings) {
+            band.filterType = type
+            band.frequency = frequency
+            band.gain = gain
+            band.bandwidth = bandwidth
+            band.bypass = false
+        }
+        return eq
+    }
+
+    private static func makeVoiceRoom() -> AVAudioUnitReverb {
+        let reverb = AVAudioUnitReverb()
+        reverb.loadFactoryPreset(.mediumRoom)
+        reverb.wetDryMix = 9
+        return reverb
     }
 
     /// Renders speech off the main actor, converting it to the float format the mixer plays,

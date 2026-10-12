@@ -13,6 +13,8 @@ struct SettingsView: View {
 
     @AppStorage(Soundscape.guideKey) private var breathSound = true
     @AppStorage(VoiceGuide.storageKey) private var spokenGuidance = true
+    /// Read so the Voice row updates as soon as a voice is picked.
+    @AppStorage(VoiceGuide.voiceKey) private var chosenVoice: String?
     @AppStorage("sound.cues") private var phaseChime = false
     @AppStorage("sound.nature") private var natureSound = false
     @AppStorage(SolfeggioTone.storageKey) private var tone: SolfeggioTone = .off
@@ -23,6 +25,7 @@ struct SettingsView: View {
     @AppStorage("session.minutes") private var minutes = 3
     @AppStorage("opening.enabled") private var writtenOpening = false
     @AppStorage("onboarding.done") private var onboardingDone = true
+    @AppStorage(BreathIntake.profileDoneKey) private var profileDone = false
 
     @State private var isShowingReminders = false
     @State private var isPlayingSample = false
@@ -35,6 +38,15 @@ struct SettingsView: View {
                 Toggle("Breath sound", systemImage: "wind", isOn: $breathSound)
                 Toggle("Spoken guidance", systemImage: "person.wave.2", isOn: $spokenGuidance)
                 if spokenGuidance {
+                    NavigationLink {
+                        VoicePickerView()
+                    } label: {
+                        LabeledContent {
+                            Text(chosenVoice == nil ? "Automatic" : VoiceGuide.voiceName)
+                        } label: {
+                            Label("Voice", systemImage: "waveform")
+                        }
+                    }
                     Button(isPlayingSample ? "Playing…" : "Hear the voice", systemImage: "play.circle") {
                         playSample()
                     }
@@ -90,6 +102,24 @@ struct SettingsView: View {
                 Text("Scene & sound")
             } footer: {
                 Text("Automatic follows the day: bright scenes in the morning and afternoon, dusk in the evening, night after dark, and a different one each day. Tones follow the old solfeggio tuning, offered for listening only. Respire makes no claims about what they do.")
+            }
+
+            Section {
+                NavigationLink {
+                    AboutYouView()
+                } label: {
+                    LabeledContent {
+                        if !profileDone { Text("Not finished") }
+                    } label: {
+                        Label("About you", systemImage: "heart.text.square")
+                    }
+                }
+            } header: {
+                Text("Make my session")
+            } footer: {
+                Text(profileDone
+                     ? "Your health and experience are saved, so a made session only asks about right now."
+                     : "Answer a few questions once, and a made session only asks about right now.")
             }
 
             Section("Reminders") {

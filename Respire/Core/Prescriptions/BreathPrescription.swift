@@ -24,7 +24,7 @@ struct GeneratedPrescription {
     var targetState: String
     var difficulty: GeneratedDifficulty
     var pattern: GeneratedPattern
-    @Guide(description: "One or two comforting spoken sentences to prepare for the session, in plain words.")
+    @Guide(description: "One or two short, comforting spoken sentences to prepare for the session, gently inviting rather than instructing.")
     var audioIntro: String
     @Guide(description: "One sentence of posture or grounding advice that suits where the person is.")
     var somaticCue: String
@@ -195,9 +195,9 @@ enum PrescriptionSafety {
         let original = (draft.inhale, draft.holdTop, draft.exhale, draft.holdBottom)
         if original != (p.inhale, p.holdTop, p.exhale, p.holdBottom) {
             p.techniqueName = honestName(for: p)
-            p.audioIntro = "We'll breathe in for \(p.inhale) and out for \(p.exhale)"
-                + (p.holdTop > 0 ? ", with a short pause at the top" : "")
-                + ". Nice and easy, nothing to get right."
+            p.audioIntro = "We'll breathe in for a slow count of \(spelled(p.inhale)), and out for \(spelled(p.exhale))"
+                + (p.holdTop > 0 ? ", with a soft pause in between" : "")
+                + ". There's nothing to get right."
         }
 
         // Exactly as long as the person has.
@@ -210,6 +210,14 @@ enum PrescriptionSafety {
 }
 
 extension PrescriptionSafety {
+    /// "four", so the intro reads and sounds like speech, not a timer.
+    fileprivate static func spelled(_ count: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .spellOut
+        formatter.locale = Locale(identifier: "en")
+        return formatter.string(from: count as NSNumber) ?? "\(count)"
+    }
+
     /// What a rhythm is, named plainly.
     fileprivate static func honestName(for p: BreathPrescription) -> String {
         switch (p.holdTop, p.holdBottom) {
@@ -228,30 +236,30 @@ enum PrescriptionFallback {
         let cue = cue(for: intake.setting)
         let (name, target, rhythm, intro, prompt): (String, String, (Int, Int, Int, Int), String, String) = {
             if intake.isPanicking {
-                return ("Physiological Sigh", "Anxiety Relief", (4, 1, 8, 0),
-                        "You're safe here. We'll take slow breaths with a long, easy sigh out.",
+                return ("Long, Easy Sigh", "Anxiety Relief", (4, 1, 8, 0),
+                        "You're safe here. Breathe in gently, then let it out in a long, easy sigh. That's all.",
                         "What did your body do as the breath slowed?")
             }
             switch intake.goal {
             case .sleep:
-                return ("4-7-8 Relaxation", "Sleep Prep", (4, 0, 8, 0),
-                        "Let the day go. Each breath out is a little longer, a little heavier.",
+                return ("Slow Breath for Sleep", "Sleep Prep", (4, 0, 8, 0),
+                        "Let the day go. Each breath out is long and slow, and the body grows heavier with it.",
                         "What are you ready to set down for tonight?")
             case .focus:
                 return ("Box Breathing", "Focus", (4, 4, 4, 4),
-                        "Four even sides. Follow the box, and let your attention gather.",
+                        "In, pause, out, pause, four counts each. Follow the box, and let your attention gather.",
                         "What is the one thing that matters most in the next hour?")
             case .energy:
                 return ("Coherent Breathing", "Gentle Energy", (5, 0, 5, 0),
-                        "Even breaths in and out. Let each in-breath wake you a little.",
+                        "Breaths in and out of the same length. Let each in-breath wake you a little.",
                         "Where in your body do you feel more awake now?")
             case .steady:
                 return ("Extended Exhale", "Steadiness", (4, 0, 6, 0),
-                        "Feel your feet, and let the breath out be a little longer than the breath in.",
+                        "Feel your feet on the ground, and let each breath out be a little longer than the breath in.",
                         "What would feeling steady look like in the next few minutes?")
             case .calm:
                 return ("Extended Exhale", "Calm", (4, 0, 6, 0),
-                        "Nothing to get right. Breathe in softly, and let the breath out take its time.",
+                        "There's nothing to get right. Breathe in softly, and let the breath out take its time.",
                         "What feels even a little softer than before?")
             }
         }()

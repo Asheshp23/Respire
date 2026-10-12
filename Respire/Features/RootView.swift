@@ -15,6 +15,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @AppStorage("onboarding.done") private var onboardingDone = false
+    @AppStorage(SafetyNotice.acknowledgedKey) private var safetyAcknowledged = false
     @AppStorage(Persona.storageKey) private var persona: Persona = .adults
 
     var body: some View {
@@ -59,6 +60,11 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: Binding(get: { !onboardingDone }, set: { onboardingDone = !$0 })) {
             OnboardingView { onboardingDone = true }
+        }
+        // Onboarded before the safety notice was part of it: show it once, on its own.
+        .fullScreenCover(isPresented: Binding(get: { onboardingDone && !safetyAcknowledged },
+                                              set: { if !$0 { safetyAcknowledged = true } })) {
+            SafetyNoticeView { safetyAcknowledged = true }
         }
     }
 }
