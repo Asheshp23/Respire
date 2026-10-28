@@ -53,13 +53,18 @@ struct HomeShelves: View {
             }
 
             // The courses walk the gates in grown-up words, so children don't see them.
+            // Courses read as a numbered list of worlds rather than a sideways shelf.
             if persona != .kids {
-                Shelf(title: "Courses", subtitle: "A few minutes a day, for five days.") {
-                    ForEach(journeys.journeys.filter { $0.suits(persona) }) { journey in
+                let courses = journeys.journeys.filter { $0.suits(persona) }
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    ShelfHeader(title: "Courses", subtitle: "A few minutes a day, for five days.")
+                    ForEach(Array(courses.enumerated()), id: \.element.id) { index, journey in
                         NavigationLink(value: ExploreRoute.course(journey.id)) {
-                            CourseCard(journey: journey, completed: progress.completedCount(in: journey))
+                            CoursePlate(journey: journey, number: index + 1, completed: progress.completedCount(in: journey))
                         }
+                        .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, Theme.Space.page)
                 }
             }
 
@@ -196,25 +201,7 @@ private struct Shelf<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(.title2, design: .serif))
-                        .foregroundStyle(Theme.Palette.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(Theme.Palette.inkSecondary)
-                    }
-                }
-                Spacer(minLength: 0)
-                if let seeAll {
-                    NavigationLink("See all", value: seeAll)
-                        .font(Theme.Typography.label)
-                }
-            }
-            .padding(.horizontal, Theme.Space.page)
+            ShelfHeader(title: title, subtitle: subtitle, seeAll: seeAll)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: Theme.Space.s) {
@@ -226,6 +213,35 @@ private struct Shelf<Content: View>: View {
             .scrollTargetBehavior(.viewAligned)
             .contentMargins(.horizontal, Theme.Space.page, for: .scrollContent)
         }
+    }
+}
+
+/// A shelf's serif title, its one-line subtitle, and an optional "See all".
+private struct ShelfHeader: View {
+    let title: String
+    var subtitle: String?
+    var seeAll: ExploreRoute?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(.title2, design: .serif))
+                    .foregroundStyle(Theme.Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.inkSecondary)
+                }
+            }
+            Spacer(minLength: 0)
+            if let seeAll {
+                NavigationLink("See all", value: seeAll)
+                    .font(Theme.Typography.label)
+            }
+        }
+        .padding(.horizontal, Theme.Space.page)
     }
 }
 
@@ -317,43 +333,97 @@ private struct PlaceCard: View {
     }
 }
 
-private struct CourseCard: View {
+/// A course as a numbered plate: a small window onto the world of the day you're on,
+/// a quiet numeral lit in the course's hue, its title, and a day for each dot.
+private struct CoursePlate: View {
     let journey: Journey
+    /// Position in the list, shown as a Roman numeral.
+    let number: Int
     let completed: Int
 
     private var hue: Color { Theme.prism[journey.hue % Theme.prism.count] }
+    private var total: Int { journey.chapters.count }
+
+    /// The day the person would open next; the last day once the course is done.
+    private var nextChapter: JourneyChapter? {
+        journey.chapters.isEmpty ? nil : journey.chapters[min(completed, total - 1)]
+    }
+
+    private var status: String {
+        completed == 0 ? "\(total) days" : (completed >= total ? "Finished" : "Day \(completed + 1) of \(total)")
+    }
+
+    private static let numerals = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+    private var numeral: String {
+        number >= 1 && number <= Self.numerals.count ? Self.numerals[number - 1] : "\(number)"
+    }
 
     var body: some View {
-        let total = journey.chapters.count
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Image(systemName: journey.symbol)
-                .font(.title2)
-                .foregroundStyle(hue)
-            Spacer(minLength: 0)
-            Text(journey.title)
-                .font(.system(.headline, design: .serif))
-                .foregroundStyle(Theme.Palette.ink)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            // Five quiet dots: a day each.
-            HStack(spacing: 4) {
-                ForEach(0..<total, id: \.self) { day in
-                    Circle()
-                        .fill(day < completed ? hue : Theme.Palette.inkTertiary.opacity(0.35))
-                        .frame(width: 6, height: 6)
+        let plateShape = RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
+        HStack(alignment: .top, spacing: Theme.Space.m) {
+            // The world, still, at a calm half-breath.
+            Group {
+                if let nextChapter {
+                    BreathWorldScene(theme: nextChapter.theme, openness: 0.6, time: 3)
+                } else {
+                    Theme.Palette.card
                 }
             }
-            Text(completed == 0 ? "\(total) days" : (completed >= total ? "Finished" : "Day \(completed + 1) of \(total)"))
-                .font(Theme.Typography.caption)
-                .foregroundStyle(Theme.Palette.inkSecondary)
+            .allowsHitTesting(false)
+            .frame(width: 72)
+            .frame(minHeight: 104, maxHeight: .infinity)
+            .clipShape(plateShape)
+            .overlay { plateShape.strokeBorder(.white.opacity(0.12), lineWidth: 1) }
+
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
+                    Text(numeral)
+                        .font(.system(.caption, design: .serif).weight(.semibold))
+                        .foregroundStyle(hue)
+                        .frame(minWidth: 28, minHeight: 24)
+                        .background { plateShape.fill(hue.opacity(0.14)) }
+                        .overlay { plateShape.strokeBorder(hue.opacity(0.4), lineWidth: 1) }
+                    Text(journey.title)
+                        .font(.system(.headline, design: .serif))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(journey.subtitle)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                HStack(spacing: Theme.Space.xs) {
+                    // Five quiet dots: a day each.
+                    HStack(spacing: 4) {
+                        ForEach(0..<total, id: \.self) { day in
+                            Circle()
+                                .fill(day < completed ? hue : Theme.Palette.inkTertiary.opacity(0.35))
+                                .frame(width: 6, height: 6)
+                        }
+                    }
+                    Text(status)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.inkTertiary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(Theme.Space.m)
-        // Grows for larger text rather than clipping the title or the days.
-        .frame(width: 200, alignment: .topLeading)
-        .frame(minHeight: 150, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(Theme.Space.s)
         .background { IceGlass(shape: cardShape, frost: false) }
+        // A second, inset hairline: the plate's frame within the card.
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.medium - 4, style: .continuous)
+                .strokeBorder(Theme.Palette.rule, lineWidth: 1)
+                .padding(4)
+                .allowsHitTesting(false)
+        }
         .contentShape(cardShape)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Course \(number): \(journey.title). \(journey.subtitle). \(status)")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -484,4 +554,17 @@ private struct RespireDestination: View {
         .environment(JourneyProgressStore())
         .environment(DharanaLibrary())
         .preferredColorScheme(.dark)
+}
+
+#Preview("Course plates") {
+    ScrollView {
+        VStack(spacing: Theme.Space.s) {
+            ForEach(Array(JourneyLibrary().journeys.enumerated()), id: \.element.id) { index, journey in
+                CoursePlate(journey: journey, number: index + 1, completed: index)
+            }
+        }
+        .padding(Theme.Space.page)
+    }
+    .paperBackground()
+    .preferredColorScheme(.dark)
 }

@@ -33,7 +33,11 @@ final class Soundscape {
     private let voiceTone = Soundscape.makeVoiceTone()
     /// The faintest sense of a quiet room, so the voice sounds present, not piped in.
     private let voiceRoom = Soundscape.makeVoiceRoom()
-    private var voiceFormat: AVAudioFormat?
+    /// The voice chain is wired once, in one format. Voices speak at different sample rates,
+    /// and rewiring the running engine for each one could fail halfway and then crash on the
+    /// next disconnect, so every voice is resampled to this instead.
+    nonisolated private static let voiceSampleRate: Double = 48_000
+    private var isVoiceConnected = false
     private var currentLine: SpokenLine?
 
     private(set) var isPlaying = false
@@ -163,7 +167,7 @@ final class Soundscape {
             if line.outstanding == 0 { finish(line) }
             return
         }
-        guard connectVoice(format: buffer.format) else {
+        guard connectVoice() else {
             finish(line)
             return
         }
@@ -193,8 +197,10 @@ final class Soundscape {
         line.continuation.resume()
     }
 
-    /// Attaches the voice player the first time, and reconnects it if a voice speaks in a new format.
-    private func connectVoice(format: AVAudioFormat) -> Bool {
+    /// Attaches and wires the voice chain the first time a voice speaks; after that it's left alone.
+    private func connectVoice() -> Bool {
+        guard !isVoiceConnected else { return true }
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: Self.voiceSampleRate, channels: 1) else { return false }
         if voicePlayer.engine == nil {
             engine.attach(voicePlayer)
             engine.attach(voiceTone)
@@ -202,16 +208,12 @@ final class Soundscape {
             // Quieter than before: the voice sits just under the breath sound, close and soft.
             voicePlayer.volume = 0.68
         }
-        guard voiceFormat != format else { return true }
         do {
-            engine.disconnectNodeOutput(voicePlayer)
-            engine.disconnectNodeOutput(voiceTone)
-            engine.disconnectNodeOutput(voiceRoom)
             // Player, then tone, then room, then the mix.
             try engine.connectNode(voicePlayer, to: voiceTone, format: format)
             try engine.connectNode(voiceTone, to: voiceRoom, format: format)
             try engine.connectNode(voiceRoom, to: engine.mainMixerNode, format: format)
-            voiceFormat = format
+            isVoiceConnected = true
             return true
         } catch {
             Self.logger.info("Voice couldn't connect: \(error.localizedDescription)")
@@ -246,7 +248,7 @@ final class Soundscape {
         return reverb
     }
 
-    /// Renders speech off the main actor, converting it to the float format the mixer plays,
+    /// Renders speech off the main actor, resampling it to the voice chain's one format,
     /// and hands each buffer back on the main actor (in order). `nil` marks the end.
     nonisolated private static func render(_ utterance: AVSpeechUtterance, with synthesizer: AVSpeechSynthesizer,
                                            deliver: @escaping @MainActor (AVAudioPCMBuffer?) -> Void) {
@@ -275,19 +277,32 @@ final class Soundscape {
         }
     }
 
+    /// Converts a buffer of speech to the voice chain's format, resampling as needed. One
+    /// converter serves a whole line, so the resampler carries over smoothly between buffers.
     nonisolated private static func floatBuffer(from pcm: AVAudioPCMBuffer, converter: inout AVAudioConverter?) -> AVAudioPCMBuffer? {
-        if pcm.format.commonFormat == .pcmFormatFloat32, !pcm.format.isInterleaved { return pcm }
-        guard let target = AVAudioFormat(standardFormatWithSampleRate: pcm.format.sampleRate, channels: pcm.format.channelCount),
-              let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: pcm.frameLength) else { return nil }
+        guard let target = AVAudioFormat(standardFormatWithSampleRate: voiceSampleRate, channels: 1) else { return nil }
+        if pcm.format == target { return pcm }
         if converter == nil || converter?.inputFormat != pcm.format {
             converter = AVAudioConverter(from: pcm.format, to: target)
         }
-        do {
-            try converter?.convert(to: output, from: pcm)
-            return output
-        } catch {
-            return nil
+        let ratio = target.sampleRate / pcm.format.sampleRate
+        let capacity = AVAudioFrameCount((Double(pcm.frameLength) * ratio).rounded(.up)) + 64
+        guard let active = converter,
+              let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return nil }
+        // Hand over this one buffer, then say there's nothing more for now (not the end),
+        // so the resampler keeps its state for the next buffer of the same line.
+        var handedOver = false
+        var error: NSError?
+        let status = active.convert(to: output, error: &error) { _, inputStatus in
+            guard !handedOver else {
+                inputStatus.pointee = .noDataNow
+                return nil
+            }
+            handedOver = true
+            inputStatus.pointee = .haveData
+            return pcm
         }
+        return status == .error ? nil : output
     }
 
     // MARK: - Following the breath
@@ -370,7 +385,7 @@ final class Soundscape {
             }
             try engine.start()
             // Speech that arrived while the engine was starting.
-            if currentLine != nil, voiceFormat != nil { startVoicePlayer() }
+            if currentLine != nil, isVoiceConnected { startVoicePlayer() }
         } catch {
             Self.logger.info("Audio engine didn't start: \(error.localizedDescription)")
         }

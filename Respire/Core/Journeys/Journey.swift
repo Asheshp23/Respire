@@ -82,9 +82,28 @@ nonisolated struct JourneyChapter: Codable, Identifiable, Hashable, Sendable {
         var body: String
     }
 
-    /// The day's rhythm as a pattern the breath engine can play.
-    func pattern(in journey: Journey) -> BreathPattern {
-        BreathPattern(
+    /// The day's practice for whoever's breathing: no holds for children or the Wise,
+    /// and children keep it short. Same rule as the gates.
+    func practice(for persona: Persona) -> Practice {
+        var adapted = practice
+        switch persona {
+        case .kids:
+            adapted.holdFull = 0
+            adapted.holdEmpty = 0
+            adapted.minutes = min(adapted.minutes, 3)
+        case .wise:
+            adapted.holdFull = 0
+            adapted.holdEmpty = 0
+        case .teens, .adults:
+            break
+        }
+        return adapted
+    }
+
+    /// The day's rhythm, for this persona, as a pattern the breath engine can play.
+    func pattern(in journey: Journey, for persona: Persona) -> BreathPattern {
+        let practice = practice(for: persona)
+        return BreathPattern(
             id: "journey.\(journey.key(for: self))",
             name: "Day \(day) · \(title)",
             summary: tagline,
@@ -96,10 +115,10 @@ nonisolated struct JourneyChapter: Codable, Identifiable, Hashable, Sendable {
     }
 
     /// Whole breath cycles that fill the practice's minutes.
-    func targetCycles(in journey: Journey) -> Int {
-        let cycle = pattern(in: journey).cycleDuration
+    func targetCycles(in journey: Journey, for persona: Persona) -> Int {
+        let cycle = pattern(in: journey, for: persona).cycleDuration
         guard cycle > 0 else { return 1 }
-        return max(1, Int((practice.minutes * 60 / cycle).rounded()))
+        return max(1, Int((practice(for: persona).minutes * 60 / cycle).rounded()))
     }
 }
 

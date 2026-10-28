@@ -230,6 +230,8 @@ struct StoryCardView: View {
     let journey: Journey
     var showsArt = true
 
+    @AppStorage(Persona.storageKey) private var persona: Persona = .adults
+
     private var hue: Color {
         JourneyPathView.hue(for: journey.chapters.firstIndex(of: chapter) ?? 0, in: journey)
     }
@@ -304,13 +306,13 @@ struct StoryCardView: View {
     }
 
     private var practiceSummary: some View {
-        let pattern = chapter.pattern(in: journey)
+        let pattern = chapter.pattern(in: journey, for: persona)
         return VStack(alignment: .leading, spacing: Theme.Space.xs) {
             BreathShape(pattern: pattern, isLive: true)
                 .frame(height: 52)
             HStack(spacing: Theme.Space.m) {
                 Label(pattern.rhythmLabel, systemImage: "waveform.path")
-                Label("\(chapter.practice.minutes.formatted()) min", systemImage: "clock")
+                Label("\(chapter.practice(for: persona).minutes.formatted()) min", systemImage: "clock")
                 Label(chapter.theme.title, systemImage: chapter.theme.symbol)
             }
             .font(Theme.Typography.caption)

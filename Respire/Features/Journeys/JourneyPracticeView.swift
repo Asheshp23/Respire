@@ -15,11 +15,12 @@ struct JourneyPracticeView: View {
 
     @Environment(JourneyProgressStore.self) private var progress
     @Environment(DharanaLibrary.self) private var gates
+    @AppStorage(Persona.storageKey) private var persona: Persona = .adults
 
     var body: some View {
         GuidedPracticeView(
-            pattern: chapter.pattern(in: journey),
-            cycles: chapter.targetCycles(in: journey),
+            pattern: chapter.pattern(in: journey, for: persona),
+            cycles: chapter.targetCycles(in: journey, for: persona),
             world: chapter.theme,
             focus: chapter.focus,
             title: "Day \(chapter.day) · \(chapter.title)",
